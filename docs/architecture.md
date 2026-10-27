@@ -1,0 +1,50 @@
+# 架构与边界
+
+采用 Nuxt 4、Vue 3、Nuxt UI 4、TypeScript。Nitro 使用 node-server preset，SSR 和 API 同时由 Node.js 24 运行；浏览器端运行 Vue JavaScript。前后端同仓库、同源 HTTP、一次构建部署。依赖锁定在 package-lock.json。
+
+## 目录与依赖
+
+- `app/`：页面、样式、UI。只通过 HTTP 调用后端；可依赖 shared 的契约和 `packages/*-client` 公共入口。
+- `server/api/`：Nitro HTTP 入口，依赖 shared 契约和 `packages/*-server` 公共入口；不得导入 app 或客户端模块。
+- `shared/contracts/`：可序列化 HTTP 类型，不依赖 app、server、业务模块或外部库。
+- `packages/`：有实际业务时新增模块，见该目录 README。跨模块只能引用根文件；lib 和 tests 私有。
+- `tests/`：从 HTTP 和浏览器验证生产构建，不导入业务私有实现。
+
+Nuxt 文件路由、组件自动注册、生成的 `.nuxt/` 和虚拟模块是框架约定的局部例外。业务模块必须显式导入，不加入 Nuxt 自动扫描。dependency-cruiser 检查显式导入，包括 Vue 脚本和类型导入，禁止依赖环、逆向依赖、跨模块私有导入、客户端导入服务端/Node 内置模块。自动生成代码不纳入源码检查。
+
+## 当前接口
+
+`GET /api/health` 返回 `{ status: 'ok', service: 'lavamilk-manage' }`，仅表示本管理进程存活，不代表官网或数据库状态。
+
+`GET /api/inventory` 返回 `shared/contracts/inventory.ts` 的 `InventorySnapshot`；`POST /api/inventory/refresh` 返回 202 与当前快照，扫描异步执行。两者都要求服务端管理员授权，响应为 `Cache-Control: no-store`。刷新合并并发请求，最短间隔 30 秒；浏览器每 3 秒读取快照，服务端启动即扫描并每 5 分钟刷新。扫描有超时、输出体积和数量上限，达到限制会显示异常。失败保留各来源最后一次成功结果，标记 stale；不持久化快照。
+
+## 管理员登录
+
+`packages/access-server/administrator.ts` 是服务器授权公共入口，拥有密码校验、登录限流、会话与 Origin 检查。其私有 PostgreSQL 适配器管理令牌哈希；路由只负责 HTTP，测试通过公共入口替换会话存储与时钟。`server/plugins/administrator.ts` 管理生命周期。生产关闭本机模式，使用独立管理员会话，不能复用官网普通用户。部署配置及显式建表见 [部署文档](deployment.md)。
+
+## 扫描模块
+
+- `packages/access-server/index.ts`：本机模式授权入口。默认关闭，`NUXT_LOCAL_ADMIN=true` 明确授权当前机器的本地操作员。校验 TCP 回环来源、准确 Host/Origin 和浏览器跨站信息，拒绝代理转发头。Nuxt 开发模式经 Unix socket 转发是局部例外：只在开发编译、无 TCP 地址的实际 Unix socket 上接受单一回环 `X-Forwarded-For`；生产构建不启用该例外。服务绑定 `127.0.0.1`，该策略不是公网管理员登录。
+- `packages/inventory-server/index.ts`：公开创建扫描服务和快照/刷新能力；内部 SSH、PostgreSQL、归一化实现私有。时钟、远程扫描、本地 PostgreSQL 与脚本加载是可替换测试接口。
+- `server/plugins/inventory.ts`：生命周期、定时扫描与 Nitro 服务端资源加载。Python 采集器作为 `assets:inventory` 打包，浏览器不可获取。路由只负责授权和 HTTP 响应，前端只读取共享契约。
+
+远程 SSH 使用固定 `python3 -` 命令和 stdin 脚本，不把用户输入拼入 shell；强制已有主机信任、批处理认证、60 秒超时和 4 MB 输出上限。发现来源包括宝塔新旧 SQLite 登记库、Nginx 站点配置、systemd 服务、Docker 容器/挂载/端口。数据库位置区分远程主机、容器路径和本地 PostgreSQL 地址。Docker 的 MySQL 读取非系统 schema 的字段；远程 PostgreSQL 只读取默认数据库并明确提示范围；发现的 SQLite 只读表结构。本地 PostgreSQL 在只读事务内读取系统目录，路径明确标为数据库进程内路径。
+
+文件扫描覆盖宝塔站点目录、`/www/wwwroot` 项目及非数据库容器挂载。跳过符号链接、依赖/缓存目录、环境密钥文件和数据库存储目录，不等于全磁盘审计。最多 50 个根目录、30,000 个文件、12 层目录、约 45 秒；SQLite 最多 30 个文件。只传回数量、大小、少量路径示例。账号/文档/文本为表名与字段名推断，可同时属于多类；SQL 字段类型为实际数据库结构。没有逐行读取、内容语义识别或密码展示，无法确认的结构显示受限或其他类别。
+
+所有密钥与数据库 URL 放私有 runtimeConfig / 忽略提交的 `.env`，不放 public。归一化只返回契约字段，禁止返回 SSH 原始错误或容器环境变量。浏览器测试使用隔离扫描源，真实服务器验证另行执行，不由测试套件连接生产系统。
+
+## 官网账户接入决策
+
+官网目前提供 `/api/pig-king/auth/*` 和 `/api/pig-king/me/profile`，仅能操作当前登录用户，没有管理员用户列表、封禁或角色 API。现有 pig_session Cookie 的 Path 为 `/api/pig-king`，不能假设管理站域名和 `/api` 路径可以直接复用。
+
+下一阶段先明确管理员身份、角色和会话，再由官网后端提供有授权检查的管理接口，管理站 Nitro 通过服务端适配器调用。保留官网对其 MySQL 数据的所有权；管理站不跨仓库导入官网私有源码，也不直接修改官网数据表。密钥只放服务端 runtimeConfig，禁止放入 public。所有写接口实现服务端授权、输入校验和 CSRF 防护。
+
+## 验证
+
+- `npm run check`：ESLint、dependency-cruiser、Nuxt 类型检查、模块公共接口测试、生产构建。
+- `npx playwright install chromium`：首次安装浏览器。
+- `npm run test:e2e`：启动本地生产服务，桌面/移动浏览器检查位置与分类、轮询、刷新失败保留与恢复、无横向溢出，以及真实 HTTP 健康响应和授权拒绝。
+- `npm run check:all`：构建检查与浏览器/HTTP 测试。
+
+边界规则变更时临时添加非法私有导入，确认命中预期规则，再删除临时文件并复查。管理站只写独立管理库的会话表，不写官网业务数据库；真实验证只读取远程 MySQL/SQLite 与本地 PostgreSQL 的元数据。

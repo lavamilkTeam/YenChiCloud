@@ -1,0 +1,40 @@
+{
+  "name": "lavamilk-manage",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^24.15.0"
+  },
+  "scripts": {
+    "dev": "nuxt dev --host 127.0.0.1 --port 3100",
+    "build": "nuxt build",
+    "start": "node .output/server/index.mjs",
+    "postinstall": "nuxt prepare",
+    "lint": "eslint .",
+    "lint:boundaries": "depcruise app server shared packages tests --config .dependency-cruiser.cjs",
+    "typecheck": "nuxt typecheck",
+    "test:e2e": "playwright test",
+    "check": "npm run lint && npm run lint:boundaries && npm run typecheck && npm run test:unit && npm run build",
+    "check:all": "npm run check && npm run test:deploy && npm run test:e2e",
+    "test:unit": "node --test packages/*/tests/*.test.ts",
+    "test:deploy": "python3 -m unittest discover -s ops/tests -v"
+  },
+  "dependencies": {
+    "@nuxt/ui": "^4.12.0",
+    "h3": "^1.15.0",
+    "nuxt": "^4.6.3",
+    "pg": "^8.23.1",
+    "tailwindcss": "^4.1.0",
+    "vue": "^3.5.0",
+    "vue-router": "^5.4.0"
+  },
+  "devDependencies": {
+    "@nuxt/eslint": "^1.17.0",
+    "@playwright/test": "^1.56.0",
+    "@types/pg": "^8.23.1",
+    "dependency-cruiser": "^18.7.0",
+    "eslint": "^10.13.0",
+    "typescript": "~5.9.3",
+    "vue-tsc": "^3.1.0"
+  }
+}
