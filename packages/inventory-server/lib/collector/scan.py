@@ -70,11 +70,14 @@ for file in ['/www/server/panel/data/db/site.db', '/www/server/panel/data/defaul
 
 for file in ['/www/server/panel/data/db/database.db', '/www/server/panel/data/default.db']:
     try:
-        for item in panel_rows(file, 'databases', ['name', 'db_type']):
+        for item in panel_rows(file, 'databases', ['name', 'type', 'db_type']):
             name = str(item.get('name', ''))
-            if any(d['name'] == name for d in result['databases']):
+            # New BaoTa uses type for the engine; db_type=0 means local storage.
+            engine = item.get('type') or (item.get('db_type') if isinstance(item.get('db_type'), str) else '') or 'MySQL'
+            engine = {'pgsql': 'PostgreSQL', 'postgres': 'PostgreSQL', 'postgresql': 'PostgreSQL', 'mysql': 'MySQL'}.get(engine.lower(), engine)
+            if any(d['name'] == name and d['engine'] == engine for d in result['databases']):
                 continue
-            result['databases'].append(dict(name=name, engine=str(item.get('db_type') or 'MySQL'),
+            result['databases'].append(dict(name=name, engine=engine,
                 host='服务器', endpoint='待确认', location='待确认', source='宝塔数据库登记', tables=[], status='仅登记信息'))
     except Exception:
         issue('部分宝塔数据库登记不可读取')

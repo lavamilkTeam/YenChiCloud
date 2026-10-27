@@ -27,10 +27,12 @@ push 与 PR 都执行 lint、模块边界、类型、授权/扫描测试、生�
 
 当前成功记录在 `deployed.json`。回滚需在同一发布锁内恢复 previous release 的 current 链接、重启并检查 `/api/ready`；旧 release 保留。应用会话留在 PostgreSQL，发布不清空数据库。清理旧版本前先核对当前链接和必要回滚版本。
 
-## 安装准备记录（2026-10-27）
+## 上线记录（2026-10-27）
 
 目标域名：`manage.lavamilk.club`，服务器 `45.192.97.209`。通过宝塔界面安装 PostgreSQL 18.6，数据目录 `/www/server/pgsql/data`，仅监听回环地址 5432。已准备 `/opt/lavamilk-manage`、非 root 系统用户、systemd 单元和用途隔离的 SSH 密钥；生产配置文件不进仓库。
 
-当前尚未切换官网数据库，也未启用自动发布开关；建库表单与反代表单已准备，等待提交确认及域名 A 记录。现有 MySQL 和 PocketBase 备份在 `/www/backups/lavamilk/pgsql-preflight-20261027-151307`，目录仅 root 可读，包含校验清单。该备份是预检快照，正式切换前仍需停止写入并重做最终备份与数据核对。
+管理站已上线 https://manage.lavamilk.club ，HTTPS 使用 Let’s Encrypt 证书，续期后自动校验并重载 Nginx。`lavamilk-manage.service` 已启用，使用宝塔 PostgreSQL 的 `lavamilk_manage` 保存管理员会话。GitHub production 环境、部署 Secrets 和 `MANAGE_DEPLOY_ENABLED=true` 已配置；main 推送通过全部检查后自动发布，SSH 端口固定为 22。可在仓库 Actions 的 Check and deploy 查看构建与部署日志。
+
+官网业务数据尚未切换；后续计划将账号、聊天与榜单按表迁入 `lavamilk_manage`，保留服务之间的数据权限边界。CMS/FRP 暂时保留原数据库。现有 MySQL 和 PocketBase 备份在 `/www/backups/lavamilk/pgsql-preflight-20261027-151307`，目录仅 root 可读，包含校验清单。该备份是预检快照，正式切换前仍需停止写入并重做最终备份与数据核对。
 
 `TEST_MANAGE_DATABASE_URL` 必须指向名字含 `_test` 的独立测试库。`npm run test:auth:postgres` 对生产构建执行真实 PostgreSQL 登录、注销、访问隔离和请求大小验证，CI 自动提供独立 PostgreSQL 服务。
