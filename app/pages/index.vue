@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { DataCategory, InventorySnapshot } from '../../shared/contracts/inventory'
+import type { AccountDatabaseStatus } from '../../shared/contracts/accounts'
 
 const { data: response, error, refresh } = await useFetch<InventorySnapshot>('/api/inventory', { server: false })
+const { data: accountDatabase, error: accountError, refresh: refreshAccounts } = await useFetch<AccountDatabaseStatus>('/api/account-database', { server: false })
 const data = shallowRef<InventorySnapshot | null>(null)
 watch(response, value => { if (value) data.value = value }, { immediate: true })
 const section = ref('数据库')
@@ -42,7 +44,7 @@ const formatTime = (value: string | null | undefined) => value ? new Date(value)
 const size = (bytes: number) => bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(1) + ' GB' : bytes >= 1024 ** 2 ? (bytes / 1024 ** 2).toFixed(1) + ' MB' : (bytes / 1024).toFixed(1) + ' KB'
 async function scan() {
   busy.value = true; actionError.value = ''
-  try { data.value = await $fetch<InventorySnapshot>('/api/inventory/refresh', { method: 'POST' }); await refresh() }
+  try { data.value = await $fetch<InventorySnapshot>('/api/inventory/refresh', { method: 'POST' }); await Promise.all([refresh(), refreshAccounts()]) }
   catch { actionError.value = '扫描请求失败，请重试。' }
   finally { busy.value = false }
 }
@@ -80,6 +82,11 @@ onUnmounted(() => { clearInterval(poll) })
         {{ error.statusCode === 403 ? '当前访问未获管理员授权。' : '无法读取扫描结果，请重试。' }}
       </div>
       <p v-if="actionError" role="alert" class="mb-4 text-error">{{ actionError }}</p>
+      <div class="mb-5 flex flex-wrap items-center gap-3 text-sm" aria-label="统一账户库">
+        <span>统一账户库</span>
+        <UBadge :color="accountDatabase?.state === 'connected' ? 'success' : accountError || accountDatabase?.state === 'unavailable' ? 'error' : 'neutral'" variant="subtle">{{ accountError ? '状态读取失败' : accountDatabase?.state === 'connected' ? '已连接' : accountDatabase?.state === 'unavailable' ? '连接异常' : accountDatabase?.state === 'unconfigured' ? '未配置' : '检查中' }}</UBadge>
+        <span v-if="accountDatabase?.database" class="font-mono">{{ accountDatabase.database }}</span>
+      </div>
       <div role="status" aria-live="polite" class="mb-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <UBadge :color="data?.state === 'ready' ? 'success' : data?.state === 'error' ? 'error' : 'neutral'" variant="subtle">{{ stateLabel }}</UBadge>
         <span v-if="data?.host" class="font-mono">{{ data.host }}</span>

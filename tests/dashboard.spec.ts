@@ -19,7 +19,8 @@ test('health and inventory HTTP routes enforce the local administrator boundary'
   expect(inventory.status()).toBe(200)
   expect(inventory.headers()['cache-control']).toBe('no-store')
   expect((await inventory.json()).state).toBe('unconfigured')
-  for (const path of ['/api/inventory', '/api/inventory/refresh']) {
+  expect(await (await request.get('/api/account-database')).json()).toEqual({ state: 'unconfigured', database: null })
+  for (const path of ['/api/inventory', '/api/inventory/refresh', '/api/account-database']) {
     const response = await request.fetch(path, { method: path.endsWith('refresh') ? 'POST' : 'GET', headers: { Origin: 'https://evil.test' } })
     expect(response.status()).toBe(403)
   }
@@ -35,8 +36,11 @@ test('overview shows locations and categories, polls, refreshes and retains data
     return route.fulfill({ status: fail ? 503 : 200, json: fail ? { message: 'unavailable' } : fixture })
   })
   await page.route('**/api/inventory/refresh', route => { scans++; return route.fulfill({ status: 202, json: fixture }) })
+  await page.route('**/api/account-database', route => route.fulfill({ json: { state: 'connected', database: 'lavamilk_account' } }))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '概览', exact: true })).toBeVisible()
+  await expect(page.getByText('lavamilk_account', { exact: true })).toBeVisible()
+  await expect(page.getByText('已连接', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'localdb', exact: true })).toBeVisible()
   await expect(page.getByText('/var/lib/postgresql', { exact: true })).toBeVisible()
   const tabs = page.getByRole('group', { name: '资源类型' })

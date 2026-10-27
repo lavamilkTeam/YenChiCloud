@@ -20,6 +20,8 @@ Nuxt 文件路由、组件自动注册、生成的 `.nuxt/` 和虚拟模块是�
 
 ## 管理员登录
 
+统一账户库连接由 `packages/accounts-server/index.ts` 独立拥有，私有 pg 适配器不向页面导出。`server/plugins/accounts.ts` 管理连接生命周期；管理员授权后的 `/api/account-database` 返回共享契约中的连接状态，概览展示实际绑定状态。已配置账户库也参与 `/api/ready` 发布校验。表结构与后续平台接入边界见 [统一账户库](account-database.md)。
+
 `packages/access-server/administrator.ts` 是服务器授权公共入口，拥有密码校验、登录限流、会话与 Origin 检查。其私有 PostgreSQL 适配器管理令牌哈希；路由只负责 HTTP，测试通过公共入口替换会话存储与时钟。`server/plugins/administrator.ts` 管理生命周期。生产关闭本机模式，使用独立管理员会话，不能复用官网普通用户。部署配置及显式建表见 [部署文档](deployment.md)。
 
 ## 扫描模块
