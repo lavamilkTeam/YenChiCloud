@@ -26,3 +26,11 @@ push 与 PR 都执行 lint、模块边界、类型、授权/扫描测试、生�
 接收器限制包体积、路径和文件类型，检查 commit 与每个文件的 SHA-256，再原子切换 current 并重启单一服务。实际数据库就绪检查或匿名访问保护检查失败时恢复旧链接并重启。数据库 schema、生产 env、采集脚本和接收器不在自动发布包中。
 
 当前成功记录在 `deployed.json`。回滚需在同一发布锁内恢复 previous release 的 current 链接、重启并检查 `/api/ready`；旧 release 保留。应用会话留在 PostgreSQL，发布不清空数据库。清理旧版本前先核对当前链接和必要回滚版本。
+
+## 安装准备记录（2026-10-27）
+
+目标域名：`manage.lavamilk.club`，服务器 `45.192.97.209`。通过宝塔界面安装 PostgreSQL 18.6，数据目录 `/www/server/pgsql/data`，仅监听回环地址 5432。已准备 `/opt/lavamilk-manage`、非 root 系统用户、systemd 单元和用途隔离的 SSH 密钥；生产配置文件不进仓库。
+
+当前尚未切换官网数据库，也未启用自动发布开关；建库表单与反代表单已准备，等待提交确认及域名 A 记录。现有 MySQL 和 PocketBase 备份在 `/www/backups/lavamilk/pgsql-preflight-20261027-151307`，目录仅 root 可读，包含校验清单。该备份是预检快照，正式切换前仍需停止写入并重做最终备份与数据核对。
+
+`TEST_MANAGE_DATABASE_URL` 必须指向名字含 `_test` 的独立测试库。`npm run test:auth:postgres` 对生产构建执行真实 PostgreSQL 登录、注销、访问隔离和请求大小验证，CI 自动提供独立 PostgreSQL 服务。

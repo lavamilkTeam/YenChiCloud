@@ -46,5 +46,6 @@ Nuxt 文件路由、组件自动注册、生成的 `.nuxt/` 和虚拟模块是�
 - `npx playwright install chromium`：首次安装浏览器。
 - `npm run test:e2e`：启动本地生产服务，桌面/移动浏览器检查位置与分类、轮询、刷新失败保留与恢复、无横向溢出，以及真实 HTTP 健康响应和授权拒绝。
 - `npm run check:all`：构建检查与浏览器/HTTP 测试。
+- `npm run test:auth:postgres`：使用 `TEST_MANAGE_DATABASE_URL` 指定的独立测试库验证生产 HTTP 登录与真实会话持久化，CI 提供 PostgreSQL 服务；本地未配置时明确跳过。
 
 边界规则变更时临时添加非法私有导入，确认命中预期规则，再删除临时文件并复查。管理站只写独立管理库的会话表，不写官网业务数据库；真实验证只读取远程 MySQL/SQLite 与本地 PostgreSQL 的元数据。

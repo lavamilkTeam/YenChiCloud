@@ -114,7 +114,7 @@ def main():
                     output.write(chunk)
             releases = ROOT / 'releases'
             releases.mkdir(exist_ok=True)
-            stage = releases / f'{number}-{sha}'
+            stage = releases / f'{number}-{sha}-{time.time_ns()}'
             stage.mkdir()
             unpack(archive, stage, sha)
             publish(stage)

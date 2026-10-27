@@ -1,5 +1,4 @@
 """Read-only Linux/BaoTa inventory. Only metadata crosses stdout."""
-import collections
 import glob
 import json
 import os
@@ -165,6 +164,39 @@ try:
             issue(name + ' 的容器元数据不可读取')
 except Exception:
     issue('Docker 清单不可读取')
+
+# BaoTa installs PostgreSQL outside Docker. Use local peer authentication and
+# fixed metadata SQL; application code receives neither passwords nor row data.
+psql = '/www/server/pgsql/bin/psql'
+if os.path.isfile(psql):
+    try:
+        def pg_metadata(database, sql):
+            transaction = "BEGIN READ ONLY; SET LOCAL statement_timeout='5s'; " + sql + '; COMMIT;'
+            return command(['runuser', '-u', 'postgres', '--', psql, '-X', '-q', '-A', '-t', '-w', '--dbname=' + database, '-c', transaction])
+
+        info = json.loads(pg_metadata('postgres', "SELECT json_build_object('location',current_setting('data_directory'),'port',current_setting('port'),'databases',(SELECT json_agg(datname ORDER BY datname) FROM pg_database WHERE NOT datistemplate AND datname<>'postgres'))"))
+        databases = info['databases'] or []
+        if len(databases) > 20:
+            issue('宝塔 PostgreSQL 超过 20 个业务数据库，结构扫描不完整')
+        for name in databases[:20]:
+            tables = {}
+            status = '已读取结构'
+            try:
+                output = pg_metadata(name, "SELECT row_to_json(c) FROM (SELECT table_schema,table_name,column_name,data_type FROM information_schema.columns WHERE table_schema NOT IN ('pg_catalog','information_schema') ORDER BY table_schema,table_name,ordinal_position LIMIT 10001) c")
+                rows = [json.loads(line) for line in output.splitlines() if line.strip()]
+                if len(rows) > 10000:
+                    issue(name + ' 的 PostgreSQL 字段数量超过扫描上限')
+                for row in rows[:10000]:
+                    table = row['table_schema'] + '.' + row['table_name']
+                    tables.setdefault(table, []).append(dict(name=row['column_name'], type=row['data_type']))
+            except Exception:
+                status = '结构读取受限'
+                issue(name + ' 的 PostgreSQL 结构不可读取')
+            result['databases'] = [db for db in result['databases'] if not (db['name'] == name and db['source'] == '宝塔数据库登记' and db['engine'].lower() in ['pgsql', 'postgresql', 'postgres'])]
+            result['databases'].append(dict(name=name, engine='PostgreSQL', host='服务器', endpoint='127.0.0.1:' + info['port'],
+                location=info['location'], source='宝塔 PostgreSQL / 系统目录', status=status, tables=[dict(name=t, columns=c) for t, c in tables.items()]))
+    except Exception:
+        issue('宝塔 PostgreSQL 系统目录不可读取')
 
 # Include entire site project folders, not only the static document root.
 try:

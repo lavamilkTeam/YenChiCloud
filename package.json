@@ -15,9 +15,10 @@
     "typecheck": "nuxt typecheck",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run lint:boundaries && npm run typecheck && npm run test:unit && npm run build",
-    "check:all": "npm run check && npm run test:deploy && npm run test:e2e",
+    "check:all": "npm run check && npm run test:deploy && npm run test:e2e && npm run test:auth:postgres",
     "test:unit": "node --test packages/*/tests/*.test.ts",
-    "test:deploy": "python3 -m unittest discover -s ops/tests -v"
+    "test:deploy": "python3 -m unittest discover -s ops/tests -v",
+    "test:auth:postgres": "node scripts/test-auth-postgres.mjs"
   },
   "dependencies": {
     "@nuxt/ui": "^4.12.0",

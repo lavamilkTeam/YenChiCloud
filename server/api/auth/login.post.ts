@@ -2,10 +2,13 @@ export default defineEventHandler(async event => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
   const chunks: Buffer[] = []
   let bytes = 0
-  for await (const chunk of event.node.req) {
+  for await (const chunk of event.node.req.iterator({ destroyOnReturn: false })) {
     const buffer = Buffer.from(chunk)
     bytes += buffer.length
-    if (bytes > 4096) throw createError({ statusCode: 413, statusMessage: 'Request too large' })
+    if (bytes > 4096) {
+      event.node.req.resume()
+      throw createError({ statusCode: 413, statusMessage: 'Request too large' })
+    }
     chunks.push(buffer)
   }
   let body: unknown

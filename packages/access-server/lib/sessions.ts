@@ -2,6 +2,7 @@ import pg from 'pg'
 
 export function postgresSessions(url: string) {
   const pool = new pg.Pool({ connectionString: url, max: 4, connectionTimeoutMillis: 5000, query_timeout: 5000 })
+  pool.on('error', () => {}) // Failed idle connections are removed; request/readiness queries report unavailability.
   return {
     async put(hash: string, expires: number) {
       await pool.query('DELETE FROM manage_sessions WHERE expires_at <= now()')
