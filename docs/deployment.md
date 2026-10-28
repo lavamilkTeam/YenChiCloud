@@ -33,6 +33,6 @@ push 与 PR 都执行 lint、模块边界、类型、授权/扫描测试、生�
 
 管理站已上线 https://manage.lavamilk.club ，HTTPS 使用 Let’s Encrypt 证书，续期后自动校验并重载 Nginx。`lavamilk-manage.service` 已启用，使用宝塔 PostgreSQL 的 `lavamilk_manage` 保存管理员会话。GitHub production 环境、部署 Secrets 和 `MANAGE_DEPLOY_ENABLED=true` 已配置；main 推送通过全部检查后自动发布，SSH 端口固定为 22。可在仓库 Actions 的 Check and deploy 查看构建与部署日志。
 
-官网业务数据尚未切换；后续计划将账号、聊天与榜单按表迁入 `lavamilk_manage`，保留服务之间的数据权限边界。CMS/FRP 暂时保留原数据库。现有 MySQL 和 PocketBase 备份在 `/www/backups/lavamilk/pgsql-preflight-20261027-151307`，目录仅 root 可读，包含校验清单。该备份是预检快照，正式切换前仍需停止写入并重做最终备份与数据核对。
+2026-10-28 官网账号与资料已迁入独立 `lavamilk_account`，新 GitHub 登录自动进入统一账户库。聊天、榜单与官网会话仍使用原 MySQL；CMS/FRP 保留原数据库。管理会话继续使用 `lavamilk_manage`。账户迁移记录见 [统一账户库](account-database.md)。现有 MySQL 和 PocketBase 备份在 `/www/backups/lavamilk/pgsql-preflight-20261027-151307`，目录仅 root 可读，包含校验清单。该备份是预检快照，正式切换前仍需停止写入并重做最终备份与数据核对。
 
 `TEST_MANAGE_DATABASE_URL` 必须指向名字含 `_test` 的独立测试库。`npm run test:auth:postgres` 对生产构建执行真实 PostgreSQL 登录、注销、访问隔离和请求大小验证，CI 自动提供独立 PostgreSQL 服务。
