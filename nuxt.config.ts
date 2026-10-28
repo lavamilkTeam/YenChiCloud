@@ -15,6 +15,7 @@ export default defineNuxtConfig({
     adminPasswordHash: '',
     databaseUrl: '',
     accountDatabaseUrl: '',
+    models: { encryptionKey: '', gatewayToken: '' },
     inventory: { host: '', user: 'root', port: 22, postgresUrl: '' },
   },
   typescript: { strict: true },

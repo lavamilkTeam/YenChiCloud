@@ -51,3 +51,7 @@ Nuxt 文件路由、组件自动注册、生成的 `.nuxt/` 和虚拟模块是�
 - `npm run test:auth:postgres`：使用 `TEST_MANAGE_DATABASE_URL` 指定的独立测试库验证生产 HTTP 登录与真实会话持久化，CI 提供 PostgreSQL 服务；本地未配置时明确跳过。
 
 边界规则变更时临时添加非法私有导入，确认命中预期规则，再删除临时文件并复查。管理站只写独立管理库的会话表，不写官网业务数据库；真实验证只读取远程 MySQL/SQLite 与本地 PostgreSQL 的元数据。
+
+## 模型网关
+
+模型 API 管理、服务调用及 token 账本属于独立 `models-server` 模块，接口和部署配置见 [模型 API 与 Token 用量](models.md)。它只读写独立管理库的模型及用量表，不写统一账户库或官网业务表。

@@ -66,6 +66,7 @@ onUnmounted(() => { clearInterval(poll) })
       <NuxtLink to="/" class="text-xl font-semibold tracking-tight text-highlighted">Lavamilk</NuxtLink>
       <nav aria-label="管理导航" class="mt-6">
         <UButton to="/" color="primary" variant="soft" block class="justify-start">概览</UButton>
+        <UButton to="/models" color="neutral" variant="ghost" block class="justify-start">模型 API</UButton>
       </nav>
       <UBadge class="mt-6" color="neutral" variant="subtle">{{ administrator?.username || '管理员' }}</UBadge>
       <UButton v-if="administrator && !administrator.local" class="mt-3" color="neutral" variant="ghost" @click="logout">退出登录</UButton>
