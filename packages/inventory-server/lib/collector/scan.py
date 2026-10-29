@@ -1,4 +1,4 @@
-"""Read-only Linux/BaoTa inventory. Only metadata crosses stdout."""
+"""Read-only Linux/BaoTa inventory. Metadata and allow-listed user identities cross stdout."""
 import glob
 import json
 import os
@@ -56,6 +56,60 @@ def panel_rows(file, table, fields):
         db.close()
 
 
+# Keep the identity field policy aligned with lib/user-fields.ts. SQL only selects
+# these columns; passwords, sessions, tokens and arbitrary profile JSON stay in DB.
+user_table_count = 0
+
+
+def user_fields(table, columns):
+    if not re.search(r'(?:^|_)(?:users?|accounts?)$', table.split('.')[-1], re.I):
+        return None
+    aliases = dict(id=['id', 'user_id', 'uid', 'github_id'],
+                   name=['display_name', 'username', 'user_name', 'login', 'name', 'nickname'],
+                   email=['email', 'email_address'], status=['status'], createdAt=['created_at', 'created'])
+    fields = {key: next((name for name in names if name in columns), None) for key, names in aliases.items()}
+    return {key: value for key, value in fields.items() if value} if fields['id'] and (fields['name'] or fields['email']) else None
+
+
+def identifier(value, engine):
+    quote = '`' if engine == 'MySQL' else '"'
+    return quote + value.replace(quote, quote * 2) + quote
+
+
+def read_users(tables, engine, query, database=None):
+    global user_table_count
+    output = []
+    for table in tables:
+        fields = user_fields(table['name'], [c['name'] for c in table['columns']])
+        if not fields:
+            continue
+        entry = dict(name=table['name'], status='error', truncated=False, records=[])
+        output.append(entry)
+        if user_table_count >= 10:
+            issue('远程用户表扫描达到 10 个上限，部分用户记录未读取')
+            continue
+        user_table_count += 1
+        try:
+            q = lambda value: identifier(value, engine)
+            parts = [database, table['name']] if engine == 'MySQL' else table['name'].split('.', 1) if engine == 'PostgreSQL' else [table['name']]
+            target = '.'.join(q(part) for part in parts)
+            projection = ','.join(('substr(CAST(' + q(column) + ' AS TEXT),1,160)' if engine == 'SQLite' else
+                                   'LEFT(CAST(' + q(column) + (' AS CHAR),160)' if engine == 'MySQL' else ' AS TEXT),160)')) + ' AS ' + q(key) for key, column in fields.items())
+            select = 'SELECT ' + projection + ' FROM ' + target + ' ORDER BY ' + q(fields['id']) + ' LIMIT 201'
+            if engine == 'MySQL':
+                pairs = ','.join("'" + key + "'," + q(key) for key in fields)
+                sql = 'START TRANSACTION READ ONLY; SELECT /*+ MAX_EXECUTION_TIME(3000) */ JSON_OBJECT(' + pairs + ') FROM (' + select + ') AS selected_users; COMMIT;'
+                records = [json.loads(line) for line in query(sql).splitlines() if line.strip()]
+            elif engine == 'PostgreSQL':
+                records = [json.loads(line) for line in query('SELECT row_to_json(selected_users) FROM (' + select + ') selected_users').splitlines() if line.strip()]
+            else:
+                records = [dict(zip(fields, row)) for row in query(select)]
+            entry.update(status='ready', truncated=len(records) > 200, records=records[:200])
+        except Exception:
+            issue(table['name'] + ' 的用户记录读取受限')
+    return output
+
+
 for file in ['/www/server/panel/data/db/site.db', '/www/server/panel/data/default.db']:
     try:
         for item in panel_rows(file, 'sites', ['name', 'path', 'status']):
@@ -83,19 +137,21 @@ for file in ['/www/server/panel/data/db/database.db', '/www/server/panel/data/de
         issue('部分宝塔数据库登记不可读取')
 
 # Nginx configuration can include sites absent from the panel registry.
-for file in glob.glob('/www/server/panel/vhost/nginx/*.conf')[:200]:
+for file in sorted(set(glob.glob('/www/server/panel/vhost/nginx/*.conf') + glob.glob('/etc/nginx/sites-enabled/*') + glob.glob('/etc/nginx/conf.d/*.conf')))[:200]:
     try:
         content = Path(file).read_text(errors='replace')[:500000]
         names = re.findall(r'^\s*server_name\s+([^;]+);', content, re.M)
         paths = re.findall(r'^\s*root\s+([^;]+);', content, re.M)
-        if not names or not paths:
+        names = sorted({name for group in names for name in group.split() if name not in ['_', 'localhost', '127.0.0.1', '::1', '""', "''"] and not name.startswith('$')})
+        if not names:
             continue
-        path = paths[0].strip().strip('"\'')
-        if '$' in path or not path.startswith('/'):
+        path = (paths[0] if paths else '').strip().strip('"\'')
+        if '$' in path or (path and not path.startswith('/')):
             continue
-        if not any(s['path'] == path for s in result['sites']):
-            result['sites'].append(dict(name=names[0].strip(), path=path, status='配置已发现', source='宝塔 Nginx 配置'))
-        roots.add(os.path.realpath(path))
+        if not any(set(s['name'].split()) & set(names) for s in result['sites']):
+            result['sites'].append(dict(name=' '.join(names), path=path, status='配置已发现', source='宝塔 Nginx 配置' if file.startswith('/www/server/panel/') else 'Nginx 配置'))
+        if path:
+            roots.add(os.path.realpath(path))
     except Exception:
         issue('部分 Nginx 站点配置不可读取')
 
@@ -143,7 +199,7 @@ try:
                     output = command(['docker', 'exec', name, 'sh', '-c', script, 'inventory', sql])
                 else:
                     sql = "SELECT current_database(),table_schema||'.'||table_name,column_name,data_type FROM information_schema.columns WHERE table_schema NOT IN ('pg_catalog','information_schema') ORDER BY table_schema,table_name,ordinal_position LIMIT 10001"
-                    script = 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" -At -F "\t" -c "$1"'
+                    script = 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec psql -X -q -w -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" -At -F "\t" -c "$1"'
                     output = command(['docker', 'exec', name, 'sh', '-c', script, 'inventory', sql])
                     issue('远程 PostgreSQL 仅扫描容器默认数据库，其他数据库需单独配置')
                 columns = [line.split('\t', 3) for line in output.splitlines() if len(line.split('\t', 3)) == 4]
@@ -160,16 +216,18 @@ try:
             if not databases:
                 databases[name] = {}
             for database, tables in databases.items():
+                table_list = [dict(name=t, columns=c) for t, c in tables.items()]
+                user_tables = read_users(table_list, engine, lambda sql: command(['docker', 'exec', name, 'sh', '-c', script, 'inventory', ("BEGIN READ ONLY; SET LOCAL statement_timeout='3s'; " + sql + '; COMMIT;') if engine == 'PostgreSQL' else sql]), database) if status == '已读取结构' else []
                 result['databases'].append(dict(name=database, engine=engine, host='服务器', endpoint=name + (' · ' + ports if ports else ' · 容器内'),
                     location=location or '容器文件系统（无挂载）', source='Docker / 系统目录', status=status,
-                    tables=[dict(name=t, columns=c) for t, c in tables.items()]))
+                    tables=table_list, usersScanned=status == '已读取结构', userTables=user_tables))
         except Exception:
             issue(name + ' 的容器元数据不可读取')
 except Exception:
     issue('Docker 清单不可读取')
 
 # BaoTa installs PostgreSQL outside Docker. Use local peer authentication and
-# fixed metadata SQL; application code receives neither passwords nor row data.
+# bounded read-only SQL; application code receives only allow-listed identities.
 psql = '/www/server/pgsql/bin/psql'
 if os.path.isfile(psql):
     try:
@@ -196,8 +254,10 @@ if os.path.isfile(psql):
                 status = '结构读取受限'
                 issue(name + ' 的 PostgreSQL 结构不可读取')
             result['databases'] = [db for db in result['databases'] if not (db['name'] == name and db['source'] == '宝塔数据库登记' and db['engine'].lower() in ['pgsql', 'postgresql', 'postgres'])]
+            table_list = [dict(name=t, columns=c) for t, c in tables.items()]
+            user_tables = read_users(table_list, 'PostgreSQL', lambda sql: pg_metadata(name, sql)) if status == '已读取结构' else []
             result['databases'].append(dict(name=name, engine='PostgreSQL', host='服务器', endpoint='127.0.0.1:' + info['port'],
-                location=info['location'], source='宝塔 PostgreSQL / 系统目录', status=status, tables=[dict(name=t, columns=c) for t, c in tables.items()]))
+                location=info['location'], source='宝塔 PostgreSQL / 系统目录', status=status, tables=table_list, usersScanned=status == '已读取结构', userTables=user_tables))
     except Exception:
         issue('宝塔 PostgreSQL 系统目录不可读取')
 
@@ -273,7 +333,8 @@ for file in sorted(sqlite_paths)[:30]:
                 columns = db.execute('PRAGMA table_info("' + name.replace('"', '""') + '")').fetchall()
                 tables.append(dict(name=name, columns=[dict(name=c[1], type=c[2] or '未声明') for c in columns]))
             result['databases'].append(dict(name=Path(file).name, engine='SQLite', host='服务器', endpoint='文件数据库',
-                location=file, source='SQLite 只读结构', tables=tables, status='已读取结构'))
+                location=file, source='SQLite 只读扫描', tables=tables, status='已读取结构', usersScanned=True,
+                userTables=read_users(tables, 'SQLite', lambda sql: db.execute(sql).fetchall())))
         finally:
             db.close()
     except Exception:

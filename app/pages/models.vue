@@ -32,15 +32,8 @@ async function loadUsage() {
 onMounted(loadUsage)
 </script>
 <template>
-  <div class="min-h-screen bg-default lg:grid lg:grid-cols-[208px_1fr]">
-    <aside class="border-b border-default bg-muted px-6 py-6 lg:min-h-screen lg:border-r lg:border-b-0">
-      <NuxtLink to="/" class="text-xl font-semibold tracking-tight text-highlighted">Lavamilk</NuxtLink>
-      <nav aria-label="管理导航" class="mt-6">
-        <UButton to="/" color="neutral" variant="ghost" block class="justify-start">概览</UButton>
-        <UButton to="/models" color="primary" variant="soft" block class="justify-start">模型 API</UButton>
-      </nav>
-    </aside>
-    <main class="min-w-0 space-y-7 px-5 py-7 lg:px-10 lg:py-10">
+  <AdminShell>
+    <div class="space-y-7">
       <h1 class="text-2xl font-semibold">模型 API</h1>
       <p v-if="error" role="alert" class="text-error">无法读取模型列表，请检查授权、数据库迁移和服务配置</p>
       <p v-if="message" role="alert" class="text-error">{{ message }}</p>
@@ -72,6 +65,6 @@ onMounted(loadUsage)
           <tbody><tr v-for="row in report?.rows || []" :key="row.model + row.client"><td>{{ row.model }}</td><td>{{ row.client }}</td><td>{{ row.requests }}</td><td>{{ row.completed }}</td><td>{{ row.failed }}</td><td>{{ row.pending }}</td><td>{{ row.unreported }}</td><td>{{ row.input }}</td><td>{{ row.output }}</td><td>{{ row.total }}</td></tr></tbody>
         </table></div>
       </section>
-    </main>
-  </div>
+    </div>
+  </AdminShell>
 </template>

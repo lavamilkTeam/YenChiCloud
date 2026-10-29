@@ -66,3 +66,25 @@ test('unconfigured collectors never connect; malformed response fails closed', a
   await bad.refresh(); assert.equal(bad.get().state, 'error')
   assert.equal(bad.get().databases.length, 0)
 })
+
+
+test('user identities are bounded and allow-listed, with sessions and unknown account tables excluded', async () => {
+  const columns = ['id', 'username', 'email', 'password_hash'].map(name => ({ name, type: 'text' }))
+  const service = createInventoryService(config, { script: async () => '', remote: async () => ({ ...empty(),
+    databases: [{ name: 'accounts', usersScanned: true, tables: [
+      { name: 'public.account_users', columns }, { name: 'sessions', columns }, { name: 'accounts', columns: [{ name: 'token', type: 'text' }] },
+    ], userTables: [
+      { name: 'public.account_users', status: 'ready', truncated: true, records: Array.from({ length: 210 }, (_, id) => ({ id: String(id), name: 'a'.repeat(200), email: 'person@example.test', password_hash: 'must-not-leak', token: 'must-not-leak' })) },
+      { name: 'sessions', status: 'ready', records: [{ id: 'must-not-leak' }] },
+      { name: 'accounts', status: 'ready', records: [{ id: 'must-not-leak' }] },
+    ] }],
+  }) })
+  await service.refresh()
+  const db = service.get().databases[0]!
+  assert.equal(db.usersScanned, true)
+  assert.equal(db.userTables?.length, 1)
+  assert.equal(db.userTables?.[0]?.truncated, true)
+  assert.equal(db.userTables?.[0]?.records.length, 200)
+  assert.equal(db.userTables?.[0]?.records[0]?.name.length, 160)
+  assert(!JSON.stringify(service.get()).includes('must-not-leak'))
+})

@@ -7,7 +7,7 @@ const fixture: InventorySnapshot = {
   sites: [{ name: 'example.test', path: '/www/site', status: '已启用', source: '宝塔站点登记' }],
   services: [{ name: 'api', kind: 'Docker', status: '运行中', location: '/opt/app → /app', ports: '8091', source: 'node' }],
   databases: [{ name: 'localdb', engine: 'PostgreSQL', host: '127.0.0.1', endpoint: '127.0.0.1:55432', location: '/var/lib/postgresql',
-    source: 'PostgreSQL 系统目录', status: '已读取结构', tables: [{ name: 'users', categories: ['账号'], columns: [{ name: 'username', type: 'varchar' }] },
+    source: 'PostgreSQL 系统目录', status: '已读取结构', usersScanned: true, userTables: [{ name: 'users', status: 'ready', truncated: true, records: Array.from({ length: 17 }, (_, i) => ({ id: String(i + 1), name: `Member ${i + 1}`, email: '', status: 'active', createdAt: '2026-10-27' })) }], tables: [{ name: 'users', categories: ['账号'], columns: [{ name: 'id', type: 'text' }, { name: 'username', type: 'varchar' }] },
       { name: 'documents', categories: ['文档', '文本'], columns: [{ name: 'body', type: 'text' }] }] }],
   files: [{ root: '/www/site', category: '文档', count: 4, bytes: 4096, examples: ['/www/site/guide.pdf'] }], issues: [],
 }
@@ -27,7 +27,7 @@ test('health and inventory HTTP routes enforce the local administrator boundary'
   expect((await request.get('/api/inventory', { headers: { 'X-Forwarded-For': '127.0.0.1' } })).status()).toBe(403)
 })
 
-test('overview shows locations and categories, polls, refreshes and retains data on network failure', async ({ page }) => {
+test('four sections show sites, database locations and user rows, paginate and retain results on failure', async ({ page }) => {
   let fail = false, reads = 0, scans = 0
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -36,32 +36,53 @@ test('overview shows locations and categories, polls, refreshes and retains data
     return route.fulfill({ status: fail ? 503 : 200, json: fail ? { message: 'unavailable' } : fixture })
   })
   await page.route('**/api/inventory/refresh', route => { scans++; return route.fulfill({ status: 202, json: fixture }) })
-  await page.route('**/api/account-database', route => route.fulfill({ json: { state: 'connected', database: 'lavamilk_account' } }))
+  await page.route('**/api/account-database', route => route.fulfill({ json: { state: 'connected', database: 'account_db' } }))
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: '概览', exact: true })).toBeVisible()
-  await expect(page.getByText('lavamilk_account', { exact: true })).toBeVisible()
-  await expect(page.getByText('已连接', { exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'localdb', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible()
+  await expect(page.getByText('account_db', { exact: true })).toBeVisible()
+  const nav = page.getByRole('navigation', { name: '管理导航' })
+  await expect(nav.getByRole('link')).toHaveText(['首页', '网站', '数据库', '用户'])
+  await nav.getByRole('link', { name: '网站', exact: true }).click()
+  await expect(page.getByRole('cell', { name: 'example.test', exact: true })).toBeVisible()
+  await nav.getByRole('link', { name: '数据库', exact: true }).click()
+  await expect(page.getByRole('columnheader')).toHaveText(['名称', '数据库类型', '所在位置'])
   await expect(page.getByText('/var/lib/postgresql', { exact: true })).toBeVisible()
-  const tabs = page.getByRole('group', { name: '资源类型' })
-  await tabs.getByRole('button', { name: '数据分类', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '数据类型（按结构识别）' })).toBeVisible()
-  await page.getByRole('button', { name: '账号 · 1', exact: true }).click()
-  await expect(page.getByText('users', { exact: true })).toBeVisible()
-  await expect(page.getByText('documents', { exact: true })).toHaveCount(0)
-  await page.getByText('1 个字段', { exact: true }).click()
-  await expect(page.getByText('username · varchar', { exact: true })).toBeVisible()
-  await tabs.getByRole('button', { name: '文件类型', exact: true }).click()
-  await expect(page.getByText('/www/site/guide.pdf', { exact: true })).toBeVisible()
-  await tabs.getByRole('button', { name: '数据库', exact: true }).click()
+  await nav.getByRole('link', { name: '用户', exact: true }).click()
+  await expect(page.getByRole('cell', { name: 'Member 1', exact: true })).toBeVisible()
+  await expect(page.getByText('localdb / users：仅展示前 200 条用户记录')).toBeVisible()
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByRole('cell', { name: 'Member 17', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Member 1', exact: true })).toHaveCount(0)
+  await page.getByLabel('筛选列表').fill('Member 3')
+  await expect(page.getByRole('cell', { name: 'Member 3', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '下一页' })).toBeDisabled()
+  await page.getByLabel('筛选列表').fill('')
+  await page.getByRole('combobox', { name: '用户来源' }).click()
+  await page.getByRole('option', { name: 'localdb / users · 127.0.0.1' }).click()
+  await expect(page.getByRole('cell', { name: 'Member 1', exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: '用户来源' }).click()
+  await page.getByRole('option', { name: '全部用户表', exact: true }).click()
   fail = true
-  await expect.poll(() => reads, { timeout: 8000 }).toBeGreaterThan(1)
+  const prior = reads
+  await expect.poll(() => reads, { timeout: 8000 }).toBeGreaterThan(prior)
   await expect(page.getByRole('alert')).toContainText('无法读取扫描结果')
-  await expect(page.getByRole('heading', { name: 'localdb', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Member 1', exact: true })).toBeVisible()
   fail = false
   await page.getByRole('button', { name: '立即扫描', exact: true }).click()
   await expect.poll(() => scans).toBe(1)
   await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '用户', exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   expect(errors).toEqual([])
+})
+
+test('user table failure, empty lists and incomplete collectors are visible', async ({ page }) => {
+  await page.route('**/api/inventory', route => route.fulfill({ json: { ...fixture, databases: [
+    { ...fixture.databases[0], usersScanned: false, userTables: [{ name: 'users', status: 'error', truncated: false, records: [] }] },
+  ] } }))
+  await page.goto('/?view=users')
+  await expect(page.getByText('localdb / users：用户记录读取受限')).toBeVisible()
+  await expect(page.getByText('部分数据库尚未完成用户扫描，请查看扫描范围与异常。')).toBeVisible()
+  await expect(page.getByText('暂无匹配记录', { exact: true })).toBeVisible()
 })
