@@ -16,6 +16,11 @@ export default defineNuxtConfig({
     databaseUrl: '',
     accountDatabaseUrl: '',
     models: { encryptionKey: '', gatewayToken: '' },
+    containers: {
+      socketPath: '/var/run/docker.sock', image: 'lmbox-agent-runtime:latest', network: 'lmbox-users',
+      managerUrl: 'http://host.docker.internal:3100', model: 'default-agent', serviceToken: '', runtimeSecret: '',
+      memoryBytes: 1073741824, nanoCpus: 1000000000, pids: 256,
+    },
     inventory: { host: '', user: 'root', port: 22, postgresUrl: '' },
   },
   typescript: { strict: true },

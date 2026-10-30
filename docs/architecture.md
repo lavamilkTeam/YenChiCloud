@@ -59,3 +59,11 @@ Nuxt 文件路由、组件自动注册、生成的 `.nuxt/` 和虚拟模块是�
 ## 模型网关
 
 模型 API 管理、服务调用及 token 账本属于独立 `models-server` 模块，接口和部署配置见 [模型 API 与 Token 用量](models.md)。它只读写独立管理库的模型及用量表，不写统一账户库或官网业务表。
+
+## lmBox 用户容器
+
+`packages/containers-server/index.ts` 公开单用户容器确保、服务/运行时授权和分配模型校验；Docker Unix Socket 适配位于私有 `lib/docker.ts`。`POST /api/containers/v1/ensure` 仅接受 lmBox 服务端 Bearer 认证和 UUID 用户 ID，同用户并发合并。容器名、数据卷名由用户 ID 哈希派生，客户端不能指定镜像、宿主机路径或 Docker 参数。已停止容器启动，运行中复用，非本模块所有的同名容器拒绝操作。
+
+容器以非 root 用户运行，挂载独立命名卷到 `/data`，禁特权、移除 capabilities、只读根文件系统并限制 CPU、内存和 PIDs；不发布端口、不挂 Docker Socket，只接入受控内部网络。管理器返回内部运行时地址和每用户 HMAC 运行时凭据，不返回环境变量或 Docker 原始错误。普通 Docker 本地卷没有统一磁盘配额，向不受信用户开放前必须另配支持配额的存储并验证。
+
+`/api/containers/v1/model-gateway/v1/*` 校验每用户运行时凭据，通过 `models-server` 调用模型，只返回和接受管理器分配的模型。应用级网关 token 和上游模型密钥均不写入用户容器。当前公开 lmBox 实例仍由服务端配置单一操作员 UUID，此接口不等于多用户登录、账户会话或聊天持久化已经完成。镜像构建、网络、部署及上线边界见 [lmBox 用户容器部署](containers.md)。
