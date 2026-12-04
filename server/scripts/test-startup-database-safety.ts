@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { getUnsafeProductionAdminPasswordReason } from '../src/lib/production-admin-password.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -16,7 +17,8 @@ const appSource = readRepoFile('server/src/app.ts')
 const envExample = readRepoFile('.env.example')
 const installPanel = readRepoFile('scripts/install-panel.sh')
 const serverPackage = readRepoFile('server/package.json')
-const resetAdminPasswordSource = readRepoFile('server/scripts/reset-admin-password.ts')
+const resetAdminPasswordSource = readRepoFile('server/src/scripts/reset-admin-password.ts')
+const resetAdminPasswordEntry = readRepoFile('server/scripts/reset-admin-password.ts')
 
 const guardIndex = initSource.indexOf('function assertDatabaseResetAllowed(')
 const resetIndex = initSource.indexOf('await resetDatabaseFast()')
@@ -46,21 +48,18 @@ assert.ok(
   'production database reset confirmation must not be enabled by default in env templates or installer output'
 )
 
+assert.equal(getUnsafeProductionAdminPasswordReason('aB4!xQ7'), 'shorter than 8 characters')
+assert.equal(getUnsafeProductionAdminPasswordReason('aB4!xQ7z'), null)
+assert.equal(getUnsafeProductionAdminPasswordReason('aB4!xQ7zR'), null)
+assert.equal(getUnsafeProductionAdminPasswordReason(undefined), 'missing')
+for (const placeholder of ['password', 'change_me_admin_password', 'replace-secret', 'generate-secret', 'placeholder']) {
+  assert.equal(getUnsafeProductionAdminPasswordReason(placeholder), 'default or placeholder value')
+}
 assert.ok(
-  initSource.includes('const minimumProductionAdminPasswordLength = 12') &&
-    initSource.includes('const unsafeInitialAdminPasswordPatterns = [') &&
-    initSource.includes('/change[_-]?me/i') &&
-    initSource.includes('/replace/i') &&
-    initSource.includes('/generate/i') &&
-    initSource.includes('/placeholder/i') &&
-    initSource.includes('function getUnsafeInitialAdminPasswordReason(password: string | undefined): string | null') &&
-    initSource.includes('ADMIN_PASSWORD must be configured to a strong non-placeholder value in production'),
-  'production initial admin password must reject missing, weak, default, and placeholder values'
-)
-assert.ok(
-  envExample.includes('ADMIN_PASSWORD=change_me_admin_password') &&
-    initSource.includes('change[_-]?me'),
-  '.env.example admin password placeholder must be rejected by production initialization'
+  initSource.includes('getUnsafeProductionAdminPasswordReason(configuredPassword)') &&
+    initSource.includes('ADMIN_PASSWORD must be configured to a strong non-placeholder value in production') &&
+    envExample.includes('ADMIN_PASSWORD=change_me_admin_password'),
+  'production initialization must validate the configured password, including the example placeholder'
 )
 assert.ok(
   envExample.includes('ADMIN_EMAIL=admin@payincus.local') &&
@@ -71,6 +70,8 @@ assert.ok(
 
 assert.ok(
   serverPackage.includes('"reset:admin-password": "node --import tsx scripts/reset-admin-password.ts"') &&
+    resetAdminPasswordEntry.includes("import '../src/scripts/reset-admin-password.js'") &&
+    resetAdminPasswordSource.includes('getUnsafeProductionAdminPasswordReason(password)') &&
     resetAdminPasswordSource.includes('RESET_ADMIN_PASSWORD') &&
     resetAdminPasswordSource.includes('ADMIN_PASSWORD') &&
     resetAdminPasswordSource.includes("const unsafeProductionConfirmation = 'I_UNDERSTAND'") &&

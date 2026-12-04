@@ -8,48 +8,18 @@ import '../config/env.js'
 import { normalizeLegacyNetworkModes, prisma } from './prisma.js'
 // @ts-ignore - bcryptjs has its own types
 import bcrypt from 'bcryptjs'
+import { getUnsafeProductionAdminPasswordReason } from '../lib/production-admin-password.js'
 import { resetDatabaseFast } from './reset-database.js'
 import { initSystemConfig } from './system-config.js'
 import { seedDefaultBadges } from './badges.js'
 
 const productionResetConfirmation = 'RESET_PRODUCTION_DATABASE'
-const minimumProductionAdminPasswordLength = 12
-const unsafeInitialAdminPasswordPatterns = [
-  /^admin123$/i,
-  /^password$/i,
-  /^admin$/i,
-  /^default$/i,
-  /^changeme$/i,
-  /change[_-]?me/i,
-  /replace/i,
-  /generate/i,
-  /example/i,
-  /placeholder/i,
-  /beforedeploy/i
-]
-
-function getUnsafeInitialAdminPasswordReason(password: string | undefined): string | null {
-  const trimmed = password?.trim()
-  if (!trimmed) {
-    return 'missing'
-  }
-
-  if (trimmed.length < minimumProductionAdminPasswordLength) {
-    return `shorter than ${minimumProductionAdminPasswordLength} characters`
-  }
-
-  if (unsafeInitialAdminPasswordPatterns.some(pattern => pattern.test(trimmed))) {
-    return 'default or placeholder value'
-  }
-
-  return null
-}
 
 function getInitialAdminPassword(): string {
   const configuredPassword = process.env.ADMIN_PASSWORD || process.env.ADMIN_INITIAL_PASSWORD
 
   if (process.env.NODE_ENV === 'production') {
-    const unsafeReason = getUnsafeInitialAdminPasswordReason(configuredPassword)
+    const unsafeReason = getUnsafeProductionAdminPasswordReason(configuredPassword)
     if (unsafeReason) {
       throw new Error(`ADMIN_PASSWORD must be configured to a strong non-placeholder value in production (${unsafeReason})`)
     }
