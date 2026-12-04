@@ -225,18 +225,11 @@ onMounted(() => {
 
 <template>
   <div ref="portalRoot" class="kawaii-page kawaii-home-page nimbus-home relative">
-
     <!-- 1. HERO -->
     <section class="nimbus-hero relative overflow-hidden">
-      <div class="nimbus-hero-bg" aria-hidden="true"></div>
       <div class="relative mx-auto max-w-7xl px-4 pb-16 pt-14 sm:px-6 sm:pt-20 lg:px-8 lg:pb-24 lg:pt-28">
         <div class="mx-auto flex max-w-3xl flex-col items-center text-center" data-reveal>
-          <div class="nimbus-eyebrow">
-            <span class="nimbus-eyebrow-dot"></span>
-            {{ t('publicSite.portal.badge') }}
-          </div>
-
-          <h1 class="nimbus-hero-title mt-6">
+          <h1 class="nimbus-hero-title">
             <span class="block">{{ heroTitlePrimary }}</span>
             <span class="block">{{ heroTitlePrefix }}<span class="nimbus-grad">{{ heroTitleAccent }}</span></span>
           </h1>
@@ -503,10 +496,6 @@ onMounted(() => {
   background: none !important;
 }
 
-.nimbus-home {
-  background: var(--kawaii-bg);
-}
-
 /* ── 状态色中和：源/实例徽章在首页统一为 墨/靛，不出现绿/琥珀 ── */
 .kawaii-source-chip.market {
   background: var(--kawaii-primary) !important;
@@ -566,53 +555,6 @@ onMounted(() => {
 .nimbus-hero {
   position: relative;
   isolation: isolate;
-}
-.nimbus-hero-bg {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    radial-gradient(60% 55% at 50% -6%, color-mix(in srgb, var(--kawaii-primary) 16%, transparent), transparent 72%),
-    linear-gradient(var(--kawaii-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--kawaii-line) 1px, transparent 1px);
-  background-size: 100% 100%, 48px 48px, 48px 48px;
-  opacity: 0.55;
-  -webkit-mask-image: radial-gradient(75% 62% at 50% 0%, #000 30%, transparent 82%);
-  mask-image: radial-gradient(75% 62% at 50% 0%, #000 30%, transparent 82%);
-}
-.nimbus-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.85rem;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--kawaii-primary) 30%, var(--kawaii-line));
-  background: color-mix(in srgb, var(--kawaii-primary) 8%, var(--kawaii-surface));
-  color: var(--kawaii-primary-strong);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-}
-.nimbus-eyebrow-dot {
-  position: relative;
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 999px;
-  background: var(--kawaii-primary);
-}
-.nimbus-eyebrow-dot::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 999px;
-  border: 1px solid var(--kawaii-primary);
-  opacity: 0;
-  animation: nimbus-eyebrow-ping 2.6s ease-out infinite;
-}
-@keyframes nimbus-eyebrow-ping {
-  0% { transform: scale(0.55); opacity: 0.6; }
-  100% { transform: scale(1.75); opacity: 0; }
 }
 .nimbus-hero-title {
   font-size: clamp(2.375rem, 5vw + 1rem, 3.75rem);
@@ -696,16 +638,11 @@ onMounted(() => {
 .nimbus-stat-strip {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 1px;
-  border: 1px solid var(--kawaii-line);
-  border-radius: 18px;
-  overflow: hidden;
-  background: var(--kawaii-line);
 }
 .nimbus-stat {
-  background: var(--kawaii-surface);
   padding: 1.5rem 1rem;
   text-align: center;
+  text-shadow: 0 1px 4px var(--kawaii-bg);
 }
 .nimbus-stat-value {
   font-size: clamp(1.6rem, 3.4vw, 2.25rem);
@@ -718,7 +655,7 @@ onMounted(() => {
   margin-top: 0.35rem;
   font-size: 0.8rem;
   font-weight: 500;
-  color: var(--kawaii-muted);
+  color: color-mix(in srgb, var(--kawaii-text) 65%, var(--kawaii-muted));
 }
 
 /* ── 双选卡：官方直营 / 托管市场 ── */
