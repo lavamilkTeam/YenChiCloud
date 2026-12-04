@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint-and-typecheck:
     name: Lint & Type Check
@@ -79,3 +83,76 @@ jobs:
 
       - name: Build
         run: pnpm build
+        env:
+          VITE_API_BASE_URL: /api
+          VITE_CUSTOMER_BASE_URL: https://amseok.cn
+          VITE_ADMIN_BASE_URL: https://admin.amseok.cn
+
+      - name: Verify production routes and deployment rollback
+        run: |
+          pnpm --filter server test:frontend-route-guards
+          python3 deploy/baota/test_deploy.py
+
+      - name: Package production release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'lavamilkTeam/YenChiCloud'
+        run: bash deploy/baota/publish.sh "$RUNNER_TEMP/production"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'lavamilkTeam/YenChiCloud'
+        with:
+          name: production-${{ github.sha }}
+          path: ${{ runner.temp }}/production/
+          retention-days: 3
+
+  deploy:
+    name: Deploy to production
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'lavamilkTeam/YenChiCloud'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: https://amseok.cn
+    permissions:
+      contents: write
+      deployments: write
+    concurrency:
+      group: yenchi-production
+      cancel-in-progress: true
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: production-${{ github.sha }}
+          path: production
+
+      - name: Publish verified artifacts for BaoTa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd production
+          sha256sum --check SHA256SUMS
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          test "$current" = "$GITHUB_SHA"
+          tag="deploy-$GITHUB_SHA"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" api.tgz web.tgz SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --prerelease --latest=false --title "Production ${GITHUB_SHA:0:12}" \
+              --notes "Validated deployable artifacts for commit $GITHUB_SHA."
+          fi
+
+      - name: Verify live revision and API on both domains
+        run: |
+          set -eu
+          for attempt in $(seq 1 120); do
+            ready=true
+            for host in amseok.cn admin.amseok.cn; do
+              revision=$(curl -fsS --max-time 8 "https://$host/deployment.json?run=$GITHUB_RUN_ID" | jq -r .commit) || revision=
+              if [ "$revision" != "$GITHUB_SHA" ]; then ready=false; break; fi
+              curl -fsS --max-time 8 "https://$host/api/health" | jq -e '.status == "ok"' >/dev/null || ready=false
+            done
+            if "$ready"; then echo "Serving $GITHUB_SHA on both sites"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::BaoTa has not confirmed the expected revision on both domains"
+          exit 1

@@ -31,13 +31,15 @@ function detectBrowserLocale(): Locale {
     return 'en'
 }
 
-// 取得儲存的語言或檢測瀏覽器語言
+const isAdminEntry = import.meta.env.VITE_APP_ENTRY === 'admin'
+
+// 官网首次访问使用简体中文，管理端跟随浏览器语言。
 function getInitialLocale(): Locale {
     const saved = localStorage.getItem('locale') as Locale | null
     if (saved && supportedLocales.some(l => l.code === saved)) {
         return saved
     }
-    return detectBrowserLocale()
+    return isAdminEntry ? detectBrowserLocale() : 'zh-CN'
 }
 
 // 匯出支援的語言列表
@@ -46,7 +48,7 @@ export { supportedLocales }
 const i18n = createI18n({
     legacy: false, // 使用 Composition API 模式
     locale: getInitialLocale(),
-    fallbackLocale: 'en',
+    fallbackLocale: isAdminEntry ? 'en' : 'zh-CN',
     messages: {
         'zh-CN': zhCN,
         'zh-TW': zhTW,

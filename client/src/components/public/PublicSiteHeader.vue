@@ -154,18 +154,18 @@ onUnmounted(() => {
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
       <div class="flex h-16 items-center justify-between gap-3 sm:gap-4">
         <div class="flex min-w-0 items-center gap-3 sm:gap-6">
-          <RouterLink to="/" class="flex items-center gap-2 sm:gap-3">
+          <RouterLink to="/" class="flex min-w-0 items-center gap-2 sm:gap-3">
             <div
-              class="kawaii-brand-mark flex h-10 w-10 items-center justify-center rounded-xl"
+              class="kawaii-brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
             >
-              <img :src="brand.brandLogoUrl" :alt="brand.brandName" class="h-6 w-6 rounded-xl object-contain" />
+              <img :src="brand.brandLogoUrl" alt="" class="h-6 w-6 rounded-xl object-contain" />
             </div>
             <div class="min-w-0">
               <div class="truncate text-sm font-semibold tracking-normal text-themed">
-                {{ brand.brandName }}
+                YenchiCloud
               </div>
-              <div class="hidden truncate text-xs text-themed-muted sm:block">
-                {{ brand.brandSubtitle }}
+              <div class="text-[11px] leading-tight text-themed-muted sm:text-xs">
+                岩崎世纪旗下云服务平台
               </div>
             </div>
           </RouterLink>

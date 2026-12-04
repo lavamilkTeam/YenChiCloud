@@ -258,9 +258,9 @@ onMounted(() => {
           </div>
 
           <div class="nimbus-hero-trust">
-            <span class="nimbus-trust-chip">Direct / Hosted</span>
-            <span class="nimbus-trust-chip">LXC / KVM</span>
-            <span class="nimbus-trust-chip">IPv4 NAT / BGP</span>
+            <span class="nimbus-trust-chip">{{ t('publicSite.portal.supplyTypes') }}</span>
+            <span class="nimbus-trust-chip">{{ t('publicSite.portal.virtualizationTypes') }}</span>
+            <span class="nimbus-trust-chip">{{ t('publicSite.portal.networkTypes') }}</span>
           </div>
         </div>
       </div>

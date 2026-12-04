@@ -408,6 +408,9 @@ export default {
         },
         portal: {
             heroTitlePrimary: 'Smart cloud computing', heroTitlePrefix: 'Connect ', heroTitleAccent: 'infinite possibilities', stableSupply: 'Stable supply', moreChoices: 'More choices',
+            supplyTypes: 'Direct / Hosted',
+            virtualizationTypes: 'LXC / KVM',
+            networkTypes: 'IPv4 NAT / BGP',
             badge: 'Incus Driven NAT Platform',
             title: 'An Incus-powered NAT VPS portal and control plane',
             description: 'Curated global LXC and KVM plans across official and hosted supply, with broader tiers and strong value NAT VPS choices.',
